@@ -1,0 +1,9 @@
+{
+  "seeds": 100,
+  "complete": 100,
+  "static_map_complete": 0,
+  "correct": 376,
+  "inspections": 400,
+  "mean_m": 837.8,
+  "replans": 11.86
+}

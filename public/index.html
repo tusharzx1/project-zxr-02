@@ -1,0 +1,148 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ZXR02 | Field console</title>
+<style>
+*{box-sizing:border-box}body{background:#0d1419;color:#e6eef2;font:15px system-ui;margin:3vh auto;width:94%;max-width:1320}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #31434a;padding-bottom:18px}h1{letter-spacing:3px;margin:0;font-size:24px}small,b,button,a{font:600 12px monospace;letter-spacing:1px;text-transform:uppercase}small{color:#96acba}b,a{color:#74efc4}main{display:grid;grid-template-columns:2.45fr 1fr;gap:26px;margin:24px 0}canvas{width:100%;display:block;margin:16px 0}aside{background:#142128;padding:20px;border:1px solid #263843;border-radius:12px}img{width:103px;border-radius:7px}h2{font-size:22px;margin:6px 0}section{min-width:0}button{background:#1d323d;border:1px solid #42545d;color:white;border-radius:7px;padding:14px;cursor:pointer}button:first-child{background:#79efc2;color:#102820}button:disabled{opacity:.45}p{color:#b5c6ce;line-height:1.5}li{margin:13px 0;font-size:14px}ul{list-style:none;padding:0}hr{border:0;border-top:1px solid #30434e;margin:21px 0}footer{position:sticky;top:0;background:#0d1419;z-index:10;padding-bottom:8px;border-top:1px solid #31434a;padding-top:18px}i{color:#efb663;font-style:normal}@media(max-width:800px){main{grid-template-columns:1fr}}
+#viewport{position:relative;max-height:60vh;aspect-ratio:1.72;overflow:hidden;border-radius:10px;background:#15232b;margin:10px 0}#viewport canvas{width:100%;height:100%;margin:0}#loading{position:absolute;left:25px;top:25px}select{padding:7px;background:#142128;color:#fff;border:1px solid #42545d;border-radius:6px}#map{width:100%}#air{color:#efb663}
+</style><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script><script type="module" src="/firebase.js"></script><script type="module" src="/scene.js"></script>
+<header><h1>ZXR02 <small>/ FIELD OPERATIONS</small></h1><b id=link>Connecting</b><a id=export href="#" download="survey.json">Export telemetry ↓</a></header>
+<footer><div><button id=start>Start mission</button> <button id=reset>Reset</button></div><small>4 range beams · 40 m · synthetic readings · 10 m grid</small></footer><main><section><div class=row><h2>Blind survey <small> / 42</small></h2><b id=status></b></div>
+<div id=viewport><div id=loading>Loading the survey field…</div></div><div class=row><b id=air></b><select aria-label="Camera" onchange="window.mode=this.value"><option value="auto">Director camera</option><option value="air">Overhead survey</option><option value="chase">Rover view</option><option value="wide">Entire field</option></select></div>
+<canvas id=map width=1150 height=750></canvas><div class=row><small>● Mint · travelled</small><small>┄ White · planned</small><small><i>◆ Inspection</i></small><small>▦ Shaded · detected</small></div></section>
+<aside><div class=row><div><small>Mission</small><h2 id=phase>Standby</h2></div><img src="rover.png" alt="ZXR02 rover"></div>
+<p>Map the rockfall by tethered drone. Collect a core at site 01. Inspect all four sites and return home.</p><hr>
+<div class=row><div><small>Distance</small><h2 id=distance></h2></div><div><small>Replans</small><h2 id=count></h2></div><div><small>Sites</small><h2 id=sites></h2></div></div>
+<hr><small>Sensor verdicts · k-NN votes</small><ul id=results></ul><hr><small>Decision log</small><ul id=events></ul></aside></main>
+
+<script type="module">
+import { Survey } from '/sim.js';
+import { logMissionEvent } from '/firebase.js';
+
+const $ = (id) => document.getElementById(id);
+const c = $('map').getContext('2d');
+const mint = '#76f4bd';
+const gold = '#ffbd69';
+
+let mission = new Survey();
+let playing = false;
+let events = [];
+let snapshots = [];
+
+function route(a, col, dash = []) {
+  c.beginPath();
+  a.forEach(([x, y]) => c.lineTo(x * 50 + 25, y * 50 + 25));
+  c.setLineDash(dash);
+  c.strokeStyle = col;
+  c.lineWidth = 6;
+  c.stroke();
+  c.setLineDash([]);
+}
+
+function show(s) {
+  window.survey = s;
+  $('air').textContent = s.phase + '  /  tether ' + s.alt + ' m  /  ' + (s.picked ? 'core held' : 'no cargo');
+  const p = s.path.at(-1);
+  c.fillStyle = '#15232b';
+  c.fillRect(0, 0, 1150, 750);
+  if (s.alt === 9) {
+    c.beginPath();
+    c.arc(p[0] * 50 + 25, p[1] * 50 + 25, 300, 0, 7);
+    c.fillStyle = '#296158';
+    c.fill();
+  }
+  for (let x = 0; x < 23; x++) {
+    for (let y = 0; y < 15; y++) {
+      c.strokeStyle = '#23363e';
+      c.lineWidth = 1;
+      c.strokeRect(x * 50, y * 50, 50, 50);
+    }
+  }
+  for (const [x, y] of s.walls) {
+    c.fillStyle = s.known.some((a) => a[0] == x && a[1] == y) ? '#778c99' : '#344651';
+    if (x == s.block?.[0] && y == s.block?.[1]) c.fillStyle = '#ff674e';
+    c.beginPath();
+    c.roundRect(x * 50 + 4, y * 50 + 4, 42, 42, 9);
+    c.fill();
+  }
+  route(s.path, mint);
+  route([p, ...s.route], '#eef4ff', [11, 10]);
+  c.textAlign = 'center';
+  c.font = 'bold 24px monospace';
+  [...s.sites, [2, 7]].forEach(([x, y], i) => {
+    c.fillStyle = i == 4 || s.reports.some((a) => a.site == i) ? mint : gold;
+    c.beginPath();
+    c.arc(x * 50 + 25, y * 50 + 25, 21, 0, 7);
+    c.fill();
+    c.fillStyle = '#132229';
+    c.fillText(i == 4 ? 'H' : i + 1, x * 50 + 25, y * 50 + 33);
+  });
+  c.save();
+  c.translate(p[0] * 50 + 25, p[1] * 50 + 25);
+  c.rotate(s.heading);
+  c.fillStyle = '#fff';
+  c.shadowBlur = 16;
+  c.shadowColor = mint;
+  c.fill(new Path2D('M23 0 L-16 -17 L-9 0 L-16 17 Z'));
+  c.restore();
+  $('distance').textContent = s.metres + ' m';
+  $('count').textContent = s.replans;
+  $('sites').textContent = s.reports.length + '/4';
+  $('phase').textContent = s.status != 'running' ? s.status : s.reports.length == 4 ? 'Returning' : playing ? 'Surveying' : 'Standby';
+  $('start').textContent = playing ? 'Pause' : s.path.length > 1 ? 'Resume' : 'Start mission';
+  $('start').disabled = s.status != 'running';
+  $('link').textContent = 'Firebase · Web sim';
+  $('status').textContent = s.scan.length ? s.scan.length + ' mapped by drone' : s.block ? 'Rockfall at ' + s.block.join(', ') : 'Rockfall test armed';
+  $('results').innerHTML = s.reports.map((r) => '<li>0' + (r.site + 1) + '　' + (r.flag ? '<i>Anomaly</i>' : 'Normal') + ' · ' + Math.round(r.vote * 11) + '/11 · ' + r.samples + ' reads</li>').join('') || '<p>No samples yet</p>';
+  $('events').innerHTML = events.slice(0, 4).map((e) => '<li>' + e + '</li>').join('') || '<p>Waiting for departure</p>';
+}
+
+function render() {
+  show({ ...mission.state(), playing, events: events.slice(0, 4), online: false, error: '' });
+}
+
+$('start').addEventListener('click', () => {
+  if (mission.status === 'running') {
+    playing = !playing;
+    logMissionEvent(playing ? 'mission_start' : 'mission_pause', { metres: (mission.path.length - 1) * 10 });
+    render();
+  }
+});
+
+$('reset').addEventListener('click', () => {
+  mission = new Survey();
+  playing = false;
+  events = [];
+  snapshots = [];
+  logMissionEvent('mission_reset');
+  render();
+});
+
+$('export').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  const blob = new Blob([JSON.stringify(snapshots)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'survey.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+setInterval(() => {
+  if (playing && mission.status === 'running') {
+    mission.step();
+    if (mission.event) events.unshift(mission.event);
+    snapshots.push({
+      ...mission.state(),
+      path: mission.path.map((p) => [...p]),
+      route: mission.pilot.route.map((p) => [...p]),
+      reports: mission.reports.map((r) => ({ ...r })),
+    });
+    if (mission.status !== 'running') {
+      playing = false;
+      logMissionEvent('mission_end', { status: mission.status, metres: (mission.path.length - 1) * 10 });
+    }
+    render();
+  }
+}, 420);
+
+render();
+</script>

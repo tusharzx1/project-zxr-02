@@ -1,0 +1,39 @@
+# Secrets & local credentials
+.scene.json
+native/preparation.json
+native/readiness.json
+.env
+.env.*
+*.pem
+*.key
+*.dpapi
+token.bin
+public/firebase.config.js
+
+# AI / editor / agent folders & instructions
+.claude/
+.cursor/
+.github/
+.vibecheck/
+.vscode/
+.idea/
+.windsurf/
+.agent/
+.agents/
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+workflows/
+
+# Dependencies, build caches & logs
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.firebase/
+shots/
+
+# Large local archives / source files
+ZXR02-Source.zip
+ZXR02-Survey.blend
+*.blend1

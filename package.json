@@ -1,0 +1,16 @@
+{
+  "name": "zxr02",
+  "version": "1.0.0",
+  "description": "Run python console.py and open http://127.0.0.1:8732. Select Start mission. Requires Python 3.11+ and a WebGL browser. No account required for local mode.",
+  "main": "scene.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "firebase": "^13.5.1"
+  }
+}
