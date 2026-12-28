@@ -17,6 +17,23 @@ ZXR02 is an autonomous survey rover simulation with a tethered scout drone, A* d
 
 ---
 
+## Repository Layout
+
+| Path | Purpose |
+| --- | --- |
+| `README.md` | Project overview, launch instructions, architecture, and benchmark results |
+| `index.html`, `scene.js` | Local Python console interface and Three.js viewer |
+| `public/` | Firebase Hosting web application |
+| `*.py` | Survey mission, console server, replay, deployment, and telemetry tooling |
+| `native/` | Cyberwave integration and asset-upload documentation |
+| `vendor/` | Pinned local Three.js browser modules |
+| `*.glb` | Rover, field, drone, arm, and sample 3D models |
+| `*.mp4`, `*.png`, `*.jpg` | Demo media and repository assets |
+
+Run the **[live simulation](https://zx02-rover.web.app)** for the browser-only experience. Use the local commands below for source development and benchmarking.
+
+---
+
 ## Architecture
 
 ```mermaid
